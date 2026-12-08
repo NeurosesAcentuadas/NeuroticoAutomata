@@ -18,6 +18,10 @@ O passo a passo completo de configuração está no guia que acompanha este repo
 
 A rota direta do Instagram (`instagram.via: graph`) só tem o plano A.
 
+## Comandos no grupo do Telegram
+
+Com o bot do Apps Script ligado (pasta `telegram-bot/`), o grupo aceita: `/ver N`, `/ajustar N <pedido>`, `/ig N <texto>`, `/tt N <texto>`, `/ambas N <texto>`, `/aprovar N`, `/publicar N` e `/ajuda`. N é o número da coluna ID, que o agente preenche sozinho.
+
 ## Arquivos
 
 | Arquivo | Para quê |
@@ -27,6 +31,7 @@ A rota direta do Instagram (`instagram.via: graph`) só tem o plano A.
 | `agente/` | O código (Python) |
 | `ferramentas/` | Testar o acesso ao Google, listar canais do Buffer, descobrir o ID do grupo do Telegram, renovar o token do Instagram |
 | `.github/workflows/` | Agendamentos do GitHub Actions |
+| `telegram-bot/` | Bot de comandos do grupo (Google Apps Script, colado dentro da planilha) |
 
 ## Segredos (Settings > Secrets and variables > Actions)
 

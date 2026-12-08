@@ -30,6 +30,7 @@ NOME_REDE = {"instagram": "Instagram", "tiktok": "TikTok"}
 
 # Cabeçalhos da planilha (a ordem das colunas pode mudar; o nome, não).
 COLUNAS = {
+    "id": "id",
     "titulo": "titulo",
     "quando": "data e hora",
     "plataformas": "plataformas",
@@ -202,7 +203,9 @@ def processar_linha(n_linha: int, valores: dict, col: dict, cfg: dict, planilha:
     status_inicial = pegar("status")
     status = status_inicial
 
-    titulo = pegar("titulo").strip() or f"linha {n_linha}"
+    nome = pegar("titulo").strip() or f"linha {n_linha}"
+    pid = pegar("id").strip()
+    titulo = f"Post #{pid} · {nome}" if pid else nome
     fuso = cfg.get("fuso", "America/Sao_Paulo")
     teste = bool(cfg.get("modo_teste", False))
     exigir = cfg.get("exigir_aprovacao", True)
@@ -237,7 +240,10 @@ def processar_linha(n_linha: int, valores: dict, col: dict, cfg: dict, planilha:
             partes += [f"\n— {NOME_REDE[r].upper()} —\n{t}" for r, t in textos.items()]
             if alertas:
                 partes.append("\n⚠️ " + "\n⚠️ ".join(alertas))
-            if exigir:
+            if pid:
+                partes.append(f"\nNo grupo: /ajustar {pid} <o que mudar> · /ig {pid} <texto> · "
+                              f"/tt {pid} <texto> · /aprovar {pid} · /ajuda")
+            elif exigir:
                 partes.append("\nRevise na planilha e marque a caixa Aprovado.")
             avisos.avisar("\n".join(partes))
 
@@ -256,7 +262,8 @@ def processar_linha(n_linha: int, valores: dict, col: dict, cfg: dict, planilha:
             status = "⏰ Passou do horário: falta aprovar"
             if not estado.get("aviso_aprovacao"):
                 avisos.avisar(f"⏰ {titulo} passou do horário ({quando:%d/%m %H:%M}) "
-                              "e está esperando a caixa Aprovado.")
+                              "e está esperando aprovação"
+                              + (f": /aprovar {pid}" if pid else " na planilha."))
                 estado["aviso_aprovacao"] = True
             return
 
@@ -330,6 +337,13 @@ def main() -> int:
         print("Planilha vazia.")
         return 0
     col = mapear_colunas(linhas[0])
+    usados = []
+    if "id" in col:
+        for linha in linhas[1:]:
+            v = linha[col["id"]].strip() if col["id"] < len(linha) else ""
+            if v.isdigit():
+                usados.append(int(v))
+    proximo = max(usados, default=0) + 1
     total = 0
     for n, linha in enumerate(linhas[1:], start=2):
         valores = {chave: (linha[i] if i < len(linha) else "") for chave, i in col.items()}
@@ -337,6 +351,10 @@ def main() -> int:
             continue  # linha vazia
         if _norm(valores.get("titulo", "")).startswith("exemplo"):
             continue
+        if "id" in col and not valores.get("id", "").strip():
+            valores["id"] = str(proximo)
+            planilha.escrever([(n, col["id"], str(proximo))])
+            proximo += 1
         total += 1
         processar_linha(n, valores, col, cfg, planilha, agora)
     print(f"{agora:%d/%m/%Y %H:%M} · {total} post(s) olhados.")
