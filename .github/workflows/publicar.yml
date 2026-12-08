@@ -1,0 +1,59 @@
+name: Agente de publicação
+
+on:
+  schedule:
+    # A cada 30 minutos (horário UTC; o agente converte para Brasília).
+    # O GitHub pode atrasar execuções agendadas em alguns minutos.
+    - cron: "7,37 * * * *"
+  push:
+    branches: [main]
+    paths: ["fila/**", "config.yml"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: agente-publicacao
+  cancel-in-progress: false
+
+jobs:
+  rodar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependências
+        run: pip install -r requirements.txt
+
+      - name: Rodar o agente
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python -m agente.main
+
+      - name: Salvar legendas e estado no repositório
+        if: always()
+        run: |
+          git config user.name "agente-neuroses"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A fila publicados
+          if git diff --cached --quiet; then
+            echo "Nada mudou."
+            exit 0
+          fi
+          git commit -m "agente: atualiza fila [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1

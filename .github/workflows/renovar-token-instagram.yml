@@ -1,0 +1,40 @@
+name: Renovar token do Instagram
+
+# Só é necessário se instagram.via for "graph" no config.yml.
+# O token dura 60 dias; renovar toda segunda-feira mantém ele sempre válido.
+
+on:
+  schedule:
+    - cron: "17 12 * * 1"
+  workflow_dispatch: {}
+
+jobs:
+  renovar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+
+      - name: Pular se o token não estiver configurado
+        id: checar
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+        run: |
+          if [ -z "$IG_ACCESS_TOKEN" ] || [ -z "$GH_PAT" ]; then
+            echo "Sem IG_ACCESS_TOKEN ou GH_PAT: nada a fazer."
+            echo "pular=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Renovar e gravar no segredo
+        if: steps.checar.outputs.pular != '1'
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          python ferramentas/renovar_token_instagram.py "$RUNNER_TEMP/token.txt"
+          gh secret set IG_ACCESS_TOKEN --repo "$GITHUB_REPOSITORY" < "$RUNNER_TEMP/token.txt"
+          rm -f "$RUNNER_TEMP/token.txt"
