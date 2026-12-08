@@ -6,7 +6,7 @@ on:
     # O GitHub pode atrasar execuções agendadas em alguns minutos.
     # Repositório privado: o plano grátis tem 2.000 minutos/mês; a cada 30 min
     # gasta cerca de 1.500. Se quiser folga, troque por "7 * * * *" (de hora em hora).
-    - cron: "7 * * * *"
+    - cron: "7,37 * * * *"
   workflow_dispatch: {}
 
 concurrency:
