@@ -27,7 +27,7 @@ instagram:
   # buffer = publica pelo Buffer (recomendado: tem o plano B)
   # graph  = API oficial do Instagram, direto. Só funciona com a mídia
   #          pública no Drive (sem plano B).
-  via: buffer
+  via: graph
   api_version: v24.0   # só usado com via: graph
 
 tiktok:
