@@ -35,8 +35,8 @@ tiktok:
 
 buffer:
   # Preencha com os IDs que o workflow "Listar canais do Buffer" mostrar.
-  canal_instagram: ""
-  canal_tiktok: ""
+  canal_instagram: "6b1765e55ead0a865d509726"
+  canal_tiktok: "6b1767755ead0a865d50ae89"
 
 gemini:
   # O agente tenta na ordem; se um modelo estiver indisponível ou sem cota,
