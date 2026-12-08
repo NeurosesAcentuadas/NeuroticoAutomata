@@ -20,7 +20,7 @@ modo_teste: true
 
 # Endereço do GitHub Pages deste repositório (sem barra no final).
 # Formato: https://SEU-USUARIO.github.io/NOME-DO-REPOSITORIO
-media_base_url: "https://SEU-USUARIO.github.io/neuroses-agente"
+media_base_url: "https://github.com/NeurosesAcentuadas/NeuroticoAutomata.git"
 
 instagram:
   # graph  = API oficial do Instagram, direto (grátis, sem intermediário)
