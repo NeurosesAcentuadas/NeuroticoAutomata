@@ -1,0 +1,150 @@
+"""Acesso ao Google Sheets e ao Google Drive com uma conta de serviço.
+
+O JSON da chave da conta de serviço fica no segredo GOOGLE_SERVICE_ACCOUNT_JSON.
+A planilha e a pasta de mídia precisam estar compartilhadas com o e-mail
+da conta de serviço (client_email no JSON).
+"""
+import json
+import os
+import re
+import time
+
+import jwt  # PyJWT
+import requests
+
+ESCOPOS = " ".join([
+    "https://www.googleapis.com/auth/spreadsheets",
+    "https://www.googleapis.com/auth/drive.readonly",
+])
+SHEETS = "https://sheets.googleapis.com/v4/spreadsheets"
+DRIVE = "https://www.googleapis.com/drive/v3/files"
+
+_token = {"valor": None, "expira": 0}
+
+
+def _credenciais() -> dict:
+    bruto = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON")
+    if not bruto:
+        raise RuntimeError("Falta o segredo GOOGLE_SERVICE_ACCOUNT_JSON no GitHub.")
+    try:
+        return json.loads(bruto)
+    except json.JSONDecodeError as e:
+        raise RuntimeError("O segredo GOOGLE_SERVICE_ACCOUNT_JSON não é um JSON válido. "
+                           "Cole o conteúdo inteiro do arquivo baixado.") from e
+
+
+def email_da_conta() -> str:
+    return _credenciais().get("client_email", "")
+
+
+def _access_token() -> str:
+    if _token["valor"] and time.time() < _token["expira"] - 60:
+        return _token["valor"]
+    cred = _credenciais()
+    agora = int(time.time())
+    assinatura = jwt.encode(
+        {
+            "iss": cred["client_email"],
+            "scope": ESCOPOS,
+            "aud": cred.get("token_uri", "https://oauth2.googleapis.com/token"),
+            "iat": agora,
+            "exp": agora + 3600,
+        },
+        cred["private_key"],
+        algorithm="RS256",
+        headers={"kid": cred.get("private_key_id")},
+    )
+    r = requests.post(
+        cred.get("token_uri", "https://oauth2.googleapis.com/token"),
+        data={"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+              "assertion": assinatura},
+        timeout=30,
+    )
+    if r.status_code != 200:
+        raise RuntimeError(f"O Google recusou a conta de serviço: {r.text[:300]}")
+    dados = r.json()
+    _token.update(valor=dados["access_token"], expira=agora + int(dados.get("expires_in", 3600)))
+    return _token["valor"]
+
+
+def _req(metodo: str, url: str, **kw) -> requests.Response:
+    cab = kw.pop("headers", {})
+    cab["Authorization"] = f"Bearer {_access_token()}"
+    r = requests.request(metodo, url, headers=cab, timeout=kw.pop("timeout", 60), **kw)
+    if r.status_code == 403 and "sheets" in url:
+        raise RuntimeError(f"Sem acesso à planilha. Compartilhe a planilha como Editor com "
+                           f"{email_da_conta()}.")
+    if r.status_code in (403, 404) and "drive" in url:
+        raise RuntimeError(f"Sem acesso ao arquivo do Drive. Compartilhe a pasta de mídia com "
+                           f"{email_da_conta()} (Leitor basta).")
+    if r.status_code >= 400:
+        raise RuntimeError(f"Google HTTP {r.status_code}: {r.text[:300]}")
+    return r
+
+
+# ---------------- Planilha ----------------
+
+def ler_aba(planilha_id: str, aba: str) -> list[list[str]]:
+    r = _req("GET", f"{SHEETS}/{planilha_id}/values/{requests.utils.quote(aba)}",
+             params={"valueRenderOption": "FORMATTED_VALUE"})
+    return r.json().get("values", [])
+
+
+def escrever_celulas(planilha_id: str, atualizacoes: list[tuple[str, str]]) -> None:
+    """atualizacoes: [("Posts!H5", "texto"), ...]. Grava como texto puro."""
+    if not atualizacoes:
+        return
+    _req("POST", f"{SHEETS}/{planilha_id}/values:batchUpdate", json={
+        "valueInputOption": "RAW",
+        "data": [{"range": faixa, "values": [[valor]]} for faixa, valor in atualizacoes],
+    })
+
+
+# ---------------- Drive ----------------
+
+_RE_ID = [
+    re.compile(r"/file/d/([A-Za-z0-9_-]{10,})"),
+    re.compile(r"[?&]id=([A-Za-z0-9_-]{10,})"),
+    re.compile(r"/d/([A-Za-z0-9_-]{10,})"),
+]
+
+
+def id_do_link(link: str) -> str:
+    link = link.strip()
+    for padrao in _RE_ID:
+        m = padrao.search(link)
+        if m:
+            return m.group(1)
+    if re.fullmatch(r"[A-Za-z0-9_-]{10,}", link):
+        return link
+    raise RuntimeError(f"Não reconheci o link do Drive: {link[:80]}. Use 'Copiar link' no arquivo.")
+
+
+def info_arquivo(arquivo_id: str) -> dict:
+    r = _req("GET", f"{DRIVE}/{arquivo_id}",
+             params={"fields": "id,name,mimeType,size", "supportsAllDrives": "true"})
+    return r.json()
+
+
+def link_publico(arquivo_id: str) -> str:
+    """Plano A: link direto de download (funciona se o arquivo estiver público)."""
+    return f"https://drive.usercontent.google.com/download?id={arquivo_id}&export=download&confirm=t"
+
+
+def link_publico_funciona(url: str) -> bool:
+    """Confere se o link entrega o arquivo em si, e não uma página de login ou aviso."""
+    try:
+        r = requests.get(url, headers={"Range": "bytes=0-1023"}, stream=True,
+                         allow_redirects=True, timeout=30)
+        tipo = r.headers.get("Content-Type", "")
+        r.close()
+        return r.status_code in (200, 206) and "text/html" not in tipo
+    except requests.RequestException:
+        return False
+
+
+def baixar(arquivo_id: str) -> bytes:
+    """Plano B: baixa o arquivo pela conta de serviço (funciona mesmo se não estiver público)."""
+    r = _req("GET", f"{DRIVE}/{arquivo_id}",
+             params={"alt": "media", "supportsAllDrives": "true"}, timeout=300)
+    return r.content

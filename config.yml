@@ -1,0 +1,54 @@
+# ============================================================
+# Neuróses Acentuadas · Configuração do agente de publicação
+# Edite este arquivo direto no GitHub (ícone de lápis).
+# Nada aqui é segredo: chaves e tokens ficam em
+# Settings > Secrets and variables > Actions.
+# ============================================================
+
+# Fuso usado na coluna "Data e hora" da planilha.
+fuso: America/Sao_Paulo
+
+# true  = o agente gera a legenda, avisa, e só publica depois que alguém
+#         marcar a caixa "Aprovado" na planilha.
+# false = publica sozinho no horário, sem revisão humana.
+# Recomendação: deixar true nas primeiras semanas.
+exigir_aprovacao: true
+
+# true = nada vai ao ar. No Buffer o post vira rascunho; no Instagram direto
+#        o agente cria o contêiner mas não publica. Use para testar tudo.
+modo_teste: true
+
+planilha:
+  # O ID é o trecho entre /d/ e /edit no link da planilha.
+  id: "1vndq-f5XQ6VrDJaCLbJlFe5FSLcHYQZZ5xbaHawR9QE"
+  aba: Posts
+
+instagram:
+  # buffer = publica pelo Buffer (recomendado: tem o plano B)
+  # graph  = API oficial do Instagram, direto. Só funciona com a mídia
+  #          pública no Drive (sem plano B).
+  via: buffer
+  api_version: v24.0   # só usado com via: graph
+
+tiktok:
+  # Só existe "buffer": veja no guia por que a API própria do TikTok
+  # não serve para publicar em perfil público sem auditoria.
+  via: buffer
+
+buffer:
+  # Preencha com os IDs que o workflow "Listar canais do Buffer" mostrar.
+  canal_instagram: "6b1765e55ead0a865d509726"
+  canal_tiktok: "6b1767755ead0a865d50ae89"
+
+gemini:
+  # O agente tenta na ordem; se um modelo estiver indisponível ou sem cota,
+  # passa para o próximo. Confira os nomes em aistudio.google.com.
+  modelos:
+    - gemini-3.5-flash
+    - gemini-2.5-flash
+    - gemini-3.1-flash-lite
+    - gemini-2.5-flash-lite
+  temperatura: 0.8
+
+# Quantas vezes o agente tenta publicar antes de desistir e avisar.
+max_tentativas: 3
