@@ -16,7 +16,7 @@ exigir_aprovacao: true
 
 # true = nada vai ao ar. No Buffer o post vira rascunho; no Instagram direto
 #        o agente cria o contêiner mas não publica. Use para testar tudo.
-modo_teste: true
+modo_teste: false
 
 planilha:
   # O ID é o trecho entre /d/ e /edit no link da planilha.
