@@ -63,7 +63,10 @@ Saúde mental, suicídio e violência contra mulheres: sem humor sobre o fato, s
 - Flagra: um pega o outro numa contradição.
 
 ## CTA
-Um por peça. Ordem de preferência: responder/comentar > mandar pra um amigo > salvar > ouvir (link na bio).
+Um por peça, e variando entre os posts: ouvir o episódio, mandar pra um amigo, contar nos comentários. Nunca a mesma frase de chamada em posts seguidos.
+
+## Não soar como coach
+Nada de lição, moral da história, conselho, consolo ou promessa de solução. O texto conta a cena, ri dela e devolve a pergunta. As regras e os exemplos aprovados mais recentes ficam na aba "Tom de voz" da planilha e valem mais que este resumo.
 
 ## Formatos de legenda
 | Peça | Estrutura |

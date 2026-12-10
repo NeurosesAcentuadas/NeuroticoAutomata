@@ -13,21 +13,21 @@ LIMITES = {"instagram": 2200, "tiktok": 2200}
 
 JARGAO_PROIBIDO = [
     "virar a chave", "mindset", "melhor versão", "melhor versao", "jornada",
+    "a verdade é que", "o importante é", "lembre-se", "permita-se", "você merece",
+    "cada um tem seu tempo", "respeite seu processo", "às vezes a gente",
 ]
 
 REGRAS_POR_REDE = {
     "instagram": (
-        "INSTAGRAM: linha 1 = gancho que funciona sozinho antes do 'mais' "
-        "(de preferência uma frase real do banco de frases). Depois 2 a 4 linhas "
-        "curtas de contexto. Depois uma pergunta que devolve a neurose para quem lê. "
-        "Depois UM CTA (ordem de preferência: comentar > mandar pra um amigo > "
-        "salvar > ouvir, link na bio). Termine com 3 a 5 hashtags em minúsculas. "
-        "Máximo de 1.500 caracteres."
+        "INSTAGRAM: linha 1 = frase real do episódio entre aspas (ou uma cena concreta). "
+        "Depois um ou dois parágrafos curtos contando a cena, com autoironia, sem moral da "
+        "história. Depois a chamada (episódio, estreia, mandar pra alguém), variando a frase. "
+        "Depois a pergunta no formato 'E você: ...? 👇'. Termine com 5 hashtags. "
+        "Máximo de 1.200 caracteres."
     ),
     "tiktok": (
-        "TIKTOK: mais curta que a do Instagram. Linha 1 = gancho. Uma linha de "
-        "contexto no máximo. Uma pergunta. UM CTA (de preferência comentar). "
-        "3 a 5 hashtags em minúsculas. Máximo de 400 caracteres."
+        "TIKTOK: uma ou duas frases rápidas, engraçadas, com no máximo um emoji, mais uma "
+        "chamada curta. Depois 5 hashtags. Máximo de 300 caracteres."
     ),
 }
 
@@ -36,17 +36,29 @@ def _ler(caminho: Path) -> str:
     return caminho.read_text(encoding="utf-8") if caminho.exists() else ""
 
 
-def _instrucao_sistema() -> str:
+def _instrucao_sistema(tom: str = "") -> str:
     guia = _ler(RAIZ / "contexto" / "guia-de-voz.md")
     frases = _ler(RAIZ / "contexto" / "banco-de-frases.md")
+    bloco_tom = ""
+    if tom.strip():
+        bloco_tom = f"""
+===== TOM DE VOZ ATUAL (aba "Tom de voz" da planilha; vale mais que tudo abaixo) =====
+{tom.strip()}
+Os exemplos aprovados mostram o tom. Não copie frases deles em posts de outro assunto.
+"""
     return f"""Você é o redator de redes sociais do podcast Neuróses Acentuadas.
-Escreva SEMPRE em português do Brasil, na voz do programa descrita no guia abaixo.
-
+Escreva SEMPRE em português do Brasil, na voz do programa.
+Quem fala são dois caras admitindo as próprias neuroses e rindo delas, nunca um coach:
+nada de lição, moral da história, conselho, consolo ou promessa de solução.
+{bloco_tom}
 Regras que não podem ser quebradas:
 - Uma ideia por peça. Termina devolvendo uma pergunta para quem lê. Um CTA só.
 - Ácido com ideias, nunca com pessoas. Nenhum nome de pessoa real além de Jeff e Dani.
 - Sem jargão de autoajuda ("virar a chave", "mindset", "sua melhor versão", "jornada",
   "propósito" como solução), a não ser para tirar sarro.
+- Sem frases de coach: "a verdade é que", "às vezes a gente", "o importante é", "lembre-se",
+  "permita-se", "você merece", "cada um tem seu tempo", "respeite seu processo".
+- Não repita sempre a mesma chamada final; varie.
 - Palavrão só na versão leve ("pra cacete", "pra caramba") e nunca na primeira linha.
 - Use frases reais do banco de frases sempre que couber, sem inventar falas.
 - Não invente dados, estudos, números nem datas que não estejam no briefing.
@@ -85,7 +97,7 @@ def _corrigir(texto: str, rede: str, post: dict) -> tuple[str, list[str]]:
     baixo = texto.lower()
     for termo in JARGAO_PROIBIDO:
         if termo in baixo:
-            alertas.append(f"{rede}: a legenda usa '{termo}'. Confira se é ironia.")
+            alertas.append(f"{rede}: a legenda usa '{termo}', que soa como coach. Confira.")
     tema = (post.get("briefing", "") + " " + texto).lower()
     if "suic" in tema and "188" not in texto:
         texto += "\n\nSe você estiver em sofrimento, o CVV atende 24h pelo 188 ou em cvv.org.br."
@@ -98,7 +110,7 @@ def _corrigir(texto: str, rede: str, post: dict) -> tuple[str, list[str]]:
     return texto, alertas
 
 
-def gerar_legendas(post: dict, redes: list[str], cfg: dict) -> tuple[dict, list[str]]:
+def gerar_legendas(post: dict, redes: list[str], cfg: dict, tom: str = "") -> tuple[dict, list[str]]:
     """Devolve ({rede: legenda}, [alertas])."""
     if os.environ.get("SIMULAR") == "1":
         textos = {r: f"[simulação] Legenda de teste para {r}.\nE você?\n#podcast" for r in redes}
@@ -109,7 +121,7 @@ def gerar_legendas(post: dict, redes: list[str], cfg: dict) -> tuple[dict, list[
         raise RuntimeError("Falta o segredo GEMINI_API_KEY no GitHub.")
 
     corpo = {
-        "systemInstruction": {"parts": [{"text": _instrucao_sistema()}]},
+        "systemInstruction": {"parts": [{"text": _instrucao_sistema(tom)}]},
         "contents": [{"role": "user", "parts": [{"text": _pedido(post, redes)}]}],
         "generationConfig": {
             "temperature": cfg.get("temperatura", 0.8),

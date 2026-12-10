@@ -90,6 +90,36 @@ def ler_aba(planilha_id: str, aba: str) -> list[list[str]]:
     return r.json().get("values", [])
 
 
+def formatar_aba_texto(linhas: list[list[str]]) -> str:
+    """Transforma uma aba de instruções em texto corrido para o Gemini.
+
+    Linhas com vários rótulos curtos viram cabeçalho; nas linhas seguintes,
+    cada célula sai com o rótulo da coluna entre colchetes.
+    """
+    saida, rotulos = [], []
+    for linha in linhas:
+        cel = [str(c).strip() for c in linha]
+        cheias = [c for c in cel if c]
+        if not cheias:
+            rotulos = []
+            continue
+        if len(cheias) >= 2 and all(len(c) <= 40 for c in cheias):
+            rotulos = cel
+            saida.append("\n## " + " | ".join(cheias))
+            continue
+        if len(cheias) == 1:
+            saida.append(cheias[0])
+            continue
+        partes = []
+        for i, c in enumerate(cel):
+            if not c:
+                continue
+            rot = rotulos[i] if i < len(rotulos) and rotulos[i] and i > 0 else ""
+            partes.append(f"[{rot}] {c}" if rot else c)
+        saida.append("\n".join(partes))
+    return "\n".join(saida).strip()
+
+
 def escrever_celulas(planilha_id: str, atualizacoes: list[tuple[str, str]]) -> None:
     """atualizacoes: [("Posts!H5", "texto"), ...]. Grava como texto puro."""
     if not atualizacoes:

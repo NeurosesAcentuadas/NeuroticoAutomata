@@ -57,7 +57,5 @@ Frases reais dos episódios (atualizado em 02/12/2026, eps. 1 e 2). Use como gan
 - "Fracasso é relativismo cultural. Até você perder um pênalti no Maracanã lotado." (Jeff / Dani)
 - "Tá com medo do fracasso? Vai assim mesmo, irmão." (Jeff)
 
-## CTAs prontos
-- "Comenta, nem que seja pra falar mal. Não comentar é pior."
-- "Manda pra aquele amigo que acha que tá atrasado na vida."
-- "Episódio completo no link da bio."
+## Chamadas
+Varie a chamada em cada post (ouvir o episódio, mandar pra um amigo, contar nos comentários). Não repita a mesma frase de chamada em posts seguidos. As regras e exemplos atuais de tom ficam na aba "Tom de voz" da planilha.

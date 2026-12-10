@@ -61,31 +61,52 @@ function doPost(e) {
   try {
     const props = PropertiesService.getScriptProperties();
     const chave = (e && e.parameter && e.parameter.k) || '';
-    if (!chave || chave !== props.getProperty('WEBHOOK_KEY')) return ok_();
+    if (!chave || chave !== String(props.getProperty('WEBHOOK_KEY') || '').trim()) {
+      console.warn('Ignorado: chave do webhook diferente. Rode ligarWebhook de novo.');
+      return ok_();
+    }
+    if (!e.postData || !e.postData.contents) {
+      console.warn('Ignorado: chamada sem conteúdo (rodar doPost pelo editor não funciona; use o grupo).');
+      return ok_();
+    }
 
     const upd = JSON.parse(e.postData.contents);
-    // O Telegram pode reenviar a mesma mensagem: cada update é tratado uma vez só.
+    // O Telegram reenvia a mesma mensagem quando recebe o redirecionamento do Google:
+    // cada update é tratado uma vez só.
     const cache = CacheService.getScriptCache();
     const marca = 'upd_' + upd.update_id;
-    if (cache.get(marca)) return ok_();
+    if (cache.get(marca)) {
+      console.log('Repetição do update ' + upd.update_id + ' (já tratado).');
+      return ok_();
+    }
     cache.put(marca, '1', 21600);
 
     const msg = upd.message;
-    if (!msg || !msg.text || msg.text.charAt(0) !== '/') return ok_();
-    if (String(msg.chat.id) !== String(props.getProperty('TELEGRAM_CHAT_ID'))) return ok_();
+    if (!msg || !msg.text) {
+      console.log('Ignorado: update ' + upd.update_id + ' sem texto.');
+      return ok_();
+    }
+    console.log('Recebido no chat ' + msg.chat.id + ': ' + msg.text.slice(0, 80));
+    if (msg.text.charAt(0) !== '/') return ok_();
+    const esperado = String(props.getProperty('TELEGRAM_CHAT_ID') || '').trim();
+    if (String(msg.chat.id) !== esperado) {
+      console.warn('Ignorado: veio do chat ' + msg.chat.id + ', mas TELEGRAM_CHAT_ID é ' + esperado + '.');
+      return ok_();
+    }
 
     const lock = LockService.getScriptLock();
     lock.waitLock(30000);
     try {
       tratar_(msg);
+      console.log('Comando tratado: ' + msg.text.split(/\s/)[0]);
     } catch (err) {
-      console.error(err);
+      console.error('Erro no comando: ' + (err && err.stack ? err.stack : err));
       responder_(msg, '⚠️ ' + (err && err.message ? err.message : err));
     } finally {
       lock.releaseLock();
     }
   } catch (err) {
-    console.error(err);
+    console.error('Erro no doPost: ' + (err && err.stack ? err.stack : err));
   }
   return ok_();
 }
@@ -198,7 +219,7 @@ function cmdAprovar_(msg, post, agora) {
 // ------------------------------------------------------------------
 
 function planilha_() {
-  const id = PropertiesService.getScriptProperties().getProperty('PLANILHA_ID');
+  const id = String(PropertiesService.getScriptProperties().getProperty('PLANILHA_ID') || '').trim();
   const ss = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
   const aba = ss.getSheetByName(ABA);
   if (!aba) throw new Error('Não achei a aba "' + ABA + '" na planilha.');
@@ -273,17 +294,22 @@ function resumo_(post) {
 const REGRAS = [
   'Você é o redator de redes sociais do podcast Neuróses Acentuadas, de Jeff Barcellos e Dani Hype,',
   'sobre as cobranças, dúvidas e contradições da vida adulta. Escreva em português do Brasil.',
+  'Quem fala são dois caras admitindo as próprias neuroses e rindo delas, nunca um coach:',
+  'nada de lição, moral da história, conselho, consolo ou promessa de solução.',
   'Assinatura do programa: "É sério, mas também é só podcast." Público: homens de 27 a 45 anos.',
   'Regras que não podem ser quebradas:',
   '- Uma ideia por peça. Linha 1 = gancho que funciona sozinho. Termina com uma pergunta para quem lê e UM CTA só.',
   '- Ácido com ideias, nunca com pessoas. Nenhum nome de pessoa real além de Jeff e Dani.',
   '- Sem jargão de autoajuda ("virar a chave", "mindset", "sua melhor versão", "jornada", "propósito" como solução), a não ser para tirar sarro.',
+  '- Sem frases de coach: "a verdade é que", "às vezes a gente", "o importante é", "lembre-se", "permita-se", "você merece", "cada um tem seu tempo", "respeite seu processo".',
+  '- Instagram: frase real entre aspas na linha 1, um ou dois parágrafos de cena com autoironia, chamada variada, pergunta "E você: ...? 👇", 5 hashtags.',
+  '- TikTok: uma ou duas frases rápidas com no máximo um emoji, chamada curta, 5 hashtags.',
   '- Palavrão só na versão leve ("pra cacete", "pra caramba") e nunca na primeira linha.',
   '- Vulnerável sem ser coitado: admitir o medo e rir dele. Específico ganha de genérico.',
   '- Não invente dados, estudos, números nem falas que não estejam na legenda atual, no briefing ou no pedido.',
   '- Se o tema tocar em suicídio: sem humor sobre o fato e inclua "Se você estiver em sofrimento, o CVV atende 24h pelo 188 ou em cvv.org.br."',
   '- Grafia: "Neuróses Acentuadas"; o @ é @neurosesacentuadas. 3 a 5 hashtags em minúsculas no fim.',
-  '- Instagram: até 1.500 caracteres. TikTok: até 400 caracteres.',
+  '- Instagram: até 1.200 caracteres. TikTok: até 300 caracteres.',
   '- Siga o pedido de ajuste da equipe. Se ele trouxer uma frase entre aspas, use a frase exatamente como veio.',
 ].join('\n');
 
@@ -301,7 +327,12 @@ function reescrever_(post, redes, pedido) {
     'Responda APENAS com um objeto JSON com as chaves ' + chaves + '.',
   ].join('\n');
 
-  const resposta = gemini_(REGRAS, texto);
+  const tom = tomDeVoz_();
+  const sistema = tom
+    ? REGRAS + '\n\n===== TOM DE VOZ ATUAL (aba "Tom de voz" da planilha; vale mais que as regras acima) =====\n' +
+      tom + '\nOs exemplos aprovados mostram o tom. Não copie frases deles em posts de outro assunto.'
+    : REGRAS;
+  const resposta = gemini_(sistema, texto);
   const saida = {};
   redes.forEach(function (r) {
     let t = String(resposta[r] || '').trim();
@@ -310,6 +341,39 @@ function reescrever_(post, redes, pedido) {
     saida[r] = t;
   });
   return saida;
+}
+
+/** Lê a aba "Tom de voz" como texto. Se não existir, devolve vazio. */
+function tomDeVoz_() {
+  try {
+    const ss = planilha_().getParent();
+    const aba = ss.getSheetByName('Tom de voz');
+    if (!aba) return '';
+    const linhas = aba.getDataRange().getDisplayValues();
+    const saida = [];
+    let rotulos = [];
+    linhas.forEach(function (linha) {
+      const cel = linha.map(function (c) { return String(c).trim(); });
+      const cheias = cel.filter(function (c) { return c; });
+      if (!cheias.length) { rotulos = []; return; }
+      if (cheias.length >= 2 && cheias.every(function (c) { return c.length <= 40; })) {
+        rotulos = cel;
+        saida.push('\n## ' + cheias.join(' | '));
+        return;
+      }
+      if (cheias.length === 1) { saida.push(cheias[0]); return; }
+      const partes = [];
+      cel.forEach(function (c, i) {
+        if (!c) return;
+        partes.push(i > 0 && rotulos[i] ? '[' + rotulos[i] + '] ' + c : c);
+      });
+      saida.push(partes.join('\n'));
+    });
+    return saida.join('\n').trim();
+  } catch (e) {
+    console.warn('Não consegui ler a aba Tom de voz: ' + e);
+    return '';
+  }
 }
 
 function gemini_(sistema, pedido) {
@@ -350,13 +414,15 @@ function gemini_(sistema, pedido) {
 // ------------------------------------------------------------------
 
 function tg_(metodo, corpo) {
-  const token = PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_TOKEN');
+  const token = String(PropertiesService.getScriptProperties().getProperty('TELEGRAM_BOT_TOKEN') || '').trim();
   if (!token) throw new Error('Falta a propriedade TELEGRAM_BOT_TOKEN no Apps Script.');
   const r = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + metodo, {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     payload: JSON.stringify(corpo || {}),
   });
-  return JSON.parse(r.getContentText());
+  const res = JSON.parse(r.getContentText());
+  if (!res.ok && metodo === 'sendMessage') console.error('Telegram recusou a resposta: ' + res.description);
+  return res;
 }
 
 function responder_(msg, texto) {

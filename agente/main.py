@@ -69,12 +69,30 @@ class Planilha:
     def __init__(self, cfg: dict):
         self.id = cfg["planilha"]["id"]
         self.aba = cfg["planilha"].get("aba", "Posts")
+        self.aba_tom = cfg["planilha"].get("aba_tom", "Tom de voz")
+        self._tom = None
         self.local = os.environ.get("PLANILHA_LOCAL") if os.environ.get("SIMULAR") == "1" else None
 
     def ler(self) -> list[list[str]]:
         if self.local:
             return json.loads(Path(self.local).read_text(encoding="utf-8"))
         return google_api.ler_aba(self.id, self.aba)
+
+    def tom_de_voz(self) -> str:
+        """Lê a aba "Tom de voz". Se ela não existir ou der erro, segue sem."""
+        nome = self.aba_tom
+        try:
+            if self.local:
+                arq = Path(self.local).with_name("tom.json")
+                linhas = json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else []
+            else:
+                linhas = google_api.ler_aba(self.id, nome)
+            texto = google_api.formatar_aba_texto(linhas)
+            print(f"Tom de voz: {len(texto)} caracteres lidos da aba '{nome}'.")
+            return texto
+        except Exception as e:  # noqa: BLE001
+            print(f"Aviso: não consegui ler a aba '{nome}' ({e}). Sigo com o guia do repositório.")
+            return ""
 
     def escrever(self, celulas: list[tuple[int, int, str]]) -> None:
         """celulas: [(linha_1_based, coluna_0_based, valor)]"""
@@ -232,7 +250,10 @@ def processar_linha(n_linha: int, valores: dict, col: dict, cfg: dict, planilha:
         legendas = {r: pegar(f"legenda_{r}").strip() for r in redes}
         faltando = [r for r in redes if not legendas[r] and f"legenda_{r}" in col]
         if faltando:
-            textos, alertas = gemini.gerar_legendas(post, faltando, cfg.get("gemini", {}))
+            if planilha._tom is None:
+                planilha._tom = planilha.tom_de_voz()
+            textos, alertas = gemini.gerar_legendas(post, faltando, cfg.get("gemini", {}),
+                                                    planilha._tom)
             for r, t in textos.items():
                 legendas[r] = t
                 escritas.append((n_linha, col[f"legenda_{r}"], t))
