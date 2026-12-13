@@ -24,6 +24,23 @@ planilha:
   aba: Posts
   aba_tom: Tom de voz   # regras e exemplos de voz que o Gemini lê antes de escrever
 
+catalogo:
+  # Cadastra sozinho na planilha os arquivos novos da pasta de mídia do Drive.
+  ativo: true
+  # ID da pasta "Mídias para post" (trecho depois de /folders/ no link da pasta).
+  pasta_id: "1BcuzBYBYJBbImVHUioEgMVQ--Myzc3Oz"
+  # Só entram arquivos com este marcador no nome (ou pastas de carrossel com ele
+  # no nome da pasta). Deixe "" para cadastrar todos os arquivos.
+  marcador: "🟢"
+  # Grade de horários (todo dia). O agente usa a próxima vaga livre.
+  horarios: ["08:00", "12:30", "19:30"]
+  # Não agenda nada para antes de X horas a partir de agora (tempo para revisar).
+  antecedencia_horas: 3
+  plataformas_padrao: "Instagram e TikTok"
+  max_novos_por_rodada: 10
+  # Transcrições e descrições de imagem por rodada (o resto fica para a próxima).
+  max_briefings_por_rodada: 6
+
 instagram:
   # buffer = publica pelo Buffer (recomendado: tem o plano B)
   # graph  = API oficial do Instagram, direto. Só funciona com a mídia

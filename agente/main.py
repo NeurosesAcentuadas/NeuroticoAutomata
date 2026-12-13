@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
-from . import avisos, buffer, gemini, google_api, instagram
+from . import avisos, buffer, catalogo, gemini, google_api, instagram
 
 RAIZ = Path(__file__).resolve().parent.parent
 REDES = ("instagram", "tiktok")
@@ -94,7 +94,7 @@ class Planilha:
             print(f"Aviso: não consegui ler a aba '{nome}' ({e}). Sigo com o guia do repositório.")
             return ""
 
-    def escrever(self, celulas: list[tuple[int, int, str]]) -> None:
+    def escrever(self, celulas: list[tuple[int, int, str]], entrada: str = "RAW") -> None:
         """celulas: [(linha_1_based, coluna_0_based, valor)]"""
         if not celulas:
             return
@@ -111,7 +111,7 @@ class Planilha:
                                         encoding="utf-8")
             return
         google_api.escrever_celulas(
-            self.id, [(f"'{self.aba}'!{_letra(c)}{l}", v) for l, c, v in celulas])
+            self.id, [(f"'{self.aba}'!{_letra(c)}{l}", v) for l, c, v in celulas], entrada)
 
 
 def mapear_colunas(cabecalho: list[str]) -> dict:
@@ -246,6 +246,39 @@ def processar_linha(n_linha: int, valores: dict, col: dict, cfg: dict, planilha:
         post = {"tipo": ler_tipo(pegar("tipo")) or "reel", "episodio": pegar("episodio"),
                 "briefing": pegar("briefing")}
 
+        # 0. Briefing automático das linhas criadas pelo catálogo
+        auto = estado.get("auto")
+        if auto and not post["briefing"].strip():
+            if auto == "briefing":
+                status = "📝 Escreva o briefing"
+                return
+            if auto in ("transcrever", "descrever"):
+                if ORCAMENTO["briefings"] <= 0:
+                    return  # fica para a próxima rodada
+                ORCAMENTO["briefings"] -= 1
+                try:
+                    ids = [google_api.id_do_link(l) for l in links]
+                    if auto == "transcrever":
+                        texto = catalogo.briefing_de_corte(ids[0], post["episodio"],
+                                                           cfg.get("gemini", {}))
+                    else:
+                        texto = catalogo.briefing_de_imagens(ids, cfg.get("gemini", {}))
+                except Exception as e:  # noqa: BLE001
+                    estado["auto_tentativas"] = estado.get("auto_tentativas", 0) + 1
+                    if estado["auto_tentativas"] >= 3:
+                        estado["auto"] = "falhou"
+                        status = "⚠️ Não consegui preparar o briefing: escreva à mão"
+                        avisos.avisar(f"⚠️ {titulo}: não consegui preparar o briefing "
+                                      f"automático ({e}). Escreva o briefing na planilha.")
+                    else:
+                        status = f"🔁 Briefing automático falhou, tento de novo: {str(e)[:120]}"
+                    return
+                post["briefing"] = texto
+                escritas.append((n_linha, col["briefing"], texto))
+                estado["auto"] = "feito"
+        elif auto in ("transcrever", "descrever", "briefing"):
+            estado["auto"] = "feito"
+
         # 1. Legendas
         legendas = {r: pegar(f"legenda_{r}").strip() for r in redes}
         faltando = [r for r in redes if not legendas[r] and f"legenda_{r}" in col]
@@ -349,15 +382,25 @@ def processar_linha(n_linha: int, valores: dict, col: dict, cfg: dict, planilha:
         gravar_fim()
 
 
+ORCAMENTO = {"briefings": 6}
+
+
 def main() -> int:
     cfg = yaml.safe_load((RAIZ / "config.yml").read_text(encoding="utf-8"))
     agora = dt.datetime.now(ZoneInfo(cfg.get("fuso", "America/Sao_Paulo")))
+    ORCAMENTO["briefings"] = int((cfg.get("catalogo") or {}).get("max_briefings_por_rodada", 6))
     planilha = Planilha(cfg)
     linhas = planilha.ler()
     if not linhas:
         print("Planilha vazia.")
         return 0
     col = mapear_colunas(linhas[0])
+    try:
+        if catalogo.catalogar(cfg, planilha, linhas, col, agora):
+            linhas = planilha.ler()
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc()
+        print(f"Catálogo: erro ({e}). Sigo com o resto.")
     usados = []
     if "id" in col:
         for linha in linhas[1:]:

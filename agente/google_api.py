@@ -120,12 +120,17 @@ def formatar_aba_texto(linhas: list[list[str]]) -> str:
     return "\n".join(saida).strip()
 
 
-def escrever_celulas(planilha_id: str, atualizacoes: list[tuple[str, str]]) -> None:
-    """atualizacoes: [("Posts!H5", "texto"), ...]. Grava como texto puro."""
+def escrever_celulas(planilha_id: str, atualizacoes: list[tuple[str, str]],
+                     entrada: str = "RAW") -> None:
+    """atualizacoes: [("Posts!H5", "texto"), ...].
+
+    entrada RAW grava como texto puro; USER_ENTERED interpreta como se alguém
+    tivesse digitado (usado para datas, que precisam virar data de verdade).
+    """
     if not atualizacoes:
         return
     _req("POST", f"{SHEETS}/{planilha_id}/values:batchUpdate", json={
-        "valueInputOption": "RAW",
+        "valueInputOption": entrada,
         "data": [{"range": faixa, "values": [[valor]]} for faixa, valor in atualizacoes],
     })
 
@@ -171,6 +176,39 @@ def link_publico_funciona(url: str) -> bool:
         return r.status_code in (200, 206) and "text/html" not in tipo
     except requests.RequestException:
         return False
+
+
+def listar_pasta(pasta_id: str, caminho: str = "", profundidade: int = 0) -> list[dict]:
+    """Lista os arquivos da pasta e das subpastas (até 4 níveis).
+
+    Cada item traz id, name, mimeType, size, modifiedTime e "pasta" (nome da
+    pasta onde está) e "caminho" (pastas desde a raiz).
+    """
+    arquivos, token = [], None
+    while True:
+        params = {
+            "q": f"'{pasta_id}' in parents and trashed = false",
+            "fields": "nextPageToken, files(id,name,mimeType,size,modifiedTime,createdTime)",
+            "pageSize": "1000",
+            "supportsAllDrives": "true",
+            "includeItemsFromAllDrives": "true",
+        }
+        if token:
+            params["pageToken"] = token
+        dados = _req("GET", DRIVE, params=params).json()
+        for f in dados.get("files", []):
+            if f["mimeType"] == "application/vnd.google-apps.folder":
+                if profundidade < 4:
+                    arquivos += listar_pasta(f["id"], f"{caminho}/{f['name']}".strip("/"),
+                                             profundidade + 1)
+                continue
+            f["pasta"] = caminho.split("/")[-1] if caminho else ""
+            f["pasta_id"] = pasta_id
+            f["caminho"] = caminho
+            arquivos.append(f)
+        token = dados.get("nextPageToken")
+        if not token:
+            return arquivos
 
 
 def baixar(arquivo_id: str) -> bytes:

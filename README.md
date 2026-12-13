@@ -18,6 +18,10 @@ O passo a passo completo de configuração está no guia que acompanha este repo
 
 A rota direta do Instagram (`instagram.via: graph`) só tem o plano A.
 
+## Cadastro automático pela pasta de mídia
+
+Com `catalogo.ativo: true` no `config.yml`, o agente olha a pasta "Mídias para post" no Drive a cada rodada. Cada vídeo marcado com 🟢 no nome vira uma linha na planilha (pasta de imagens com 🟢 no nome vira um carrossel), com título, episódio, tipo, link e a próxima vaga da grade de horários (08:00, 12:30 e 19:30). Em arquivos com "Corte" no nome, o briefing é a transcrição do áudio feita pelo Gemini; em carrosséis, a descrição dos slides.
+
 ## Comandos no grupo do Telegram
 
 Com o bot do Apps Script ligado (pasta `telegram-bot/`), o grupo aceita: `/ver N`, `/ajustar N <pedido>`, `/ig N <texto>`, `/tt N <texto>`, `/ambas N <texto>`, `/aprovar N`, `/publicar N` e `/ajuda`. N é o número da coluna ID, que o agente preenche sozinho.

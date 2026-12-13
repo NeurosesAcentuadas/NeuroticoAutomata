@@ -26,7 +26,9 @@
  *   GEMINI_MODELOS       opcional: lista de modelos separados por vírgula
  */
 
+const VERSAO_BOT = '2026-12-11';
 const ABA = 'Posts';
+const ABA_REGISTRO = 'Registro do bot';
 const COLUNAS = {
   id: 'id', titulo: 'titulo', quando: 'data e hora', plataformas: 'plataformas',
   tipo: 'tipo', midia: 'midia', episodio: 'episodio', briefing: 'briefing',
@@ -51,6 +53,8 @@ const AJUDA = [
   '',
   'Exemplo: /ajustar 6 mais curta, com "Não sou burro. Sou ruim de prova." no gancho',
   'Qualquer mudança de legenda desmarca o Aprovado. Depois de revisar, mande /aprovar N.',
+  '',
+  'Versão do bot: ' + VERSAO_BOT,
 ].join('\n');
 
 // ------------------------------------------------------------------
@@ -58,39 +62,46 @@ const AJUDA = [
 // ------------------------------------------------------------------
 
 function doPost(e) {
+  const reg = { update: '', chat: '', texto: '', resultado: '' };
   try {
     const props = PropertiesService.getScriptProperties();
     const chave = (e && e.parameter && e.parameter.k) || '';
     if (!chave || chave !== String(props.getProperty('WEBHOOK_KEY') || '').trim()) {
-      console.warn('Ignorado: chave do webhook diferente. Rode ligarWebhook de novo.');
+      reg.resultado = 'Ignorado: chave do webhook diferente (rode ligarWebhook)';
       return ok_();
     }
     if (!e.postData || !e.postData.contents) {
-      console.warn('Ignorado: chamada sem conteúdo (rodar doPost pelo editor não funciona; use o grupo).');
+      reg.resultado = 'Ignorado: chamada sem conteúdo';
       return ok_();
     }
 
     const upd = JSON.parse(e.postData.contents);
+    reg.update = upd.update_id;
     // O Telegram reenvia a mesma mensagem quando recebe o redirecionamento do Google:
     // cada update é tratado uma vez só.
     const cache = CacheService.getScriptCache();
     const marca = 'upd_' + upd.update_id;
     if (cache.get(marca)) {
-      console.log('Repetição do update ' + upd.update_id + ' (já tratado).');
+      reg.resultado = 'Repetição (já tratado)';
+      reg.silencioso = true;
       return ok_();
     }
     cache.put(marca, '1', 21600);
 
     const msg = upd.message;
     if (!msg || !msg.text) {
-      console.log('Ignorado: update ' + upd.update_id + ' sem texto.');
+      reg.resultado = 'Ignorado: sem texto';
       return ok_();
     }
-    console.log('Recebido no chat ' + msg.chat.id + ': ' + msg.text.slice(0, 80));
-    if (msg.text.charAt(0) !== '/') return ok_();
+    reg.chat = String(msg.chat.id);
+    reg.texto = msg.text.slice(0, 120);
+    if (msg.text.charAt(0) !== '/') {
+      reg.resultado = 'Ignorado: não é comando';
+      return ok_();
+    }
     const esperado = String(props.getProperty('TELEGRAM_CHAT_ID') || '').trim();
-    if (String(msg.chat.id) !== esperado) {
-      console.warn('Ignorado: veio do chat ' + msg.chat.id + ', mas TELEGRAM_CHAT_ID é ' + esperado + '.');
+    if (reg.chat !== esperado) {
+      reg.resultado = 'Ignorado: chat diferente do TELEGRAM_CHAT_ID (' + esperado + ')';
       return ok_();
     }
 
@@ -98,17 +109,39 @@ function doPost(e) {
     lock.waitLock(30000);
     try {
       tratar_(msg);
-      console.log('Comando tratado: ' + msg.text.split(/\s/)[0]);
+      reg.resultado = 'OK';
     } catch (err) {
-      console.error('Erro no comando: ' + (err && err.stack ? err.stack : err));
-      responder_(msg, '⚠️ ' + (err && err.message ? err.message : err));
+      reg.resultado = 'Erro: ' + (err && err.message ? err.message : err);
+      console.error(err && err.stack ? err.stack : err);
+      try { responder_(msg, '⚠️ ' + (err && err.message ? err.message : err)); } catch (e2) {}
     } finally {
       lock.releaseLock();
     }
   } catch (err) {
-    console.error('Erro no doPost: ' + (err && err.stack ? err.stack : err));
+    reg.resultado = 'Erro no doPost: ' + (err && err.message ? err.message : err);
+    console.error(err && err.stack ? err.stack : err);
+  } finally {
+    if (!reg.silencioso) registrar_(reg);
   }
   return ok_();
+}
+
+/** Anota cada mensagem na aba "Registro do bot" (as 500 mais recentes). */
+function registrar_(reg) {
+  try {
+    console.log(JSON.stringify(reg));
+    const ss = planilha_().getParent();
+    let aba = ss.getSheetByName(ABA_REGISTRO);
+    if (!aba) {
+      aba = ss.insertSheet(ABA_REGISTRO);
+      aba.appendRow(['Quando', 'Versão do bot', 'Update', 'Chat', 'Mensagem', 'Resultado']);
+      aba.setFrozenRows(1);
+    }
+    aba.appendRow([new Date(), VERSAO_BOT, String(reg.update), "'" + reg.chat, "'" + reg.texto, reg.resultado]);
+    if (aba.getLastRow() > 600) aba.deleteRows(2, 100);
+  } catch (e) {
+    console.error('Não consegui registrar: ' + e);
+  }
 }
 
 function doGet() {
@@ -477,7 +510,8 @@ function testarConfiguracao() {
   const r = tg_('sendMessage', { chat_id: props.getProperty('TELEGRAM_CHAT_ID'),
     text: '🤖 Bot do Neuróses Acentuadas conectado à planilha. Mande /ajuda para ver os comandos.' });
   if (!r.ok) throw new Error('O Telegram recusou: ' + JSON.stringify(r));
-  console.log('Tudo certo: planilha encontrada e mensagem enviada ao grupo.');
+  registrar_({ update: 'teste', chat: props.getProperty('TELEGRAM_CHAT_ID'), texto: 'testarConfiguracao', resultado: 'OK' });
+  console.log('Tudo certo (versão ' + VERSAO_BOT + '): planilha encontrada, mensagem enviada ao grupo e linha criada na aba Registro do bot.');
 }
 
 /** 2. Liga o webhook: a partir daqui o Telegram entrega os comandos a este script. */

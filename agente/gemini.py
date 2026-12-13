@@ -1,4 +1,5 @@
 """Gera as legendas com o Gemini, seguindo o guia de voz do programa."""
+import base64
 import json
 import os
 import time
@@ -165,3 +166,78 @@ def gerar_legendas(post: dict, redes: list[str], cfg: dict, tom: str = "") -> tu
                 break  # modelo não existe ou não aceita o pedido: tenta o próximo
             time.sleep(20 if r.status_code == 429 else 5)
     raise RuntimeError(f"Nenhum modelo do Gemini respondeu. Último erro: {ultimo_erro}")
+
+
+# ---------------- Transcrição e descrição de mídia ----------------
+
+def _chamar_json(partes: list[dict], cfg: dict, temperatura: float = 0.2) -> dict:
+    """Manda texto + mídia ao Gemini e devolve o JSON da resposta."""
+    chave = os.environ.get("GEMINI_API_KEY")
+    if not chave:
+        raise RuntimeError("Falta o segredo GEMINI_API_KEY no GitHub.")
+    corpo = {
+        "contents": [{"role": "user", "parts": partes}],
+        "generationConfig": {"temperature": temperatura, "responseMimeType": "application/json"},
+    }
+    ultimo = None
+    for modelo in cfg.get("modelos", ["gemini-2.5-flash"]):
+        for _ in range(2):
+            try:
+                r = requests.post(URL.format(modelo=modelo),
+                                  headers={"x-goog-api-key": chave,
+                                           "Content-Type": "application/json"},
+                                  json=corpo, timeout=300)
+            except requests.RequestException as e:
+                ultimo = f"{modelo}: {e}"
+                time.sleep(5)
+                continue
+            if r.status_code == 200:
+                try:
+                    texto = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+                    return json.loads(texto)
+                except (KeyError, IndexError, json.JSONDecodeError) as e:
+                    ultimo = f"{modelo}: resposta inesperada ({e})"
+                    break
+            ultimo = f"{modelo}: HTTP {r.status_code} {r.text[:200]}"
+            if r.status_code in (400, 404):
+                break
+            time.sleep(20 if r.status_code == 429 else 5)
+    raise RuntimeError(f"O Gemini não respondeu. Último erro: {ultimo}")
+
+
+def transcrever(audio: bytes, mime: str, cfg: dict) -> dict:
+    """Devolve {"transcricao", "frase_forte", "resumo"} de um corte."""
+    if os.environ.get("SIMULAR") == "1":
+        return {"transcricao": "[simulação] transcrição", "frase_forte": "[simulação] frase",
+                "resumo": "[simulação] resumo"}
+    pedido = (
+        "Este é o áudio de um corte do podcast Neuróses Acentuadas, com Jeff Barcellos e "
+        "Dani Hype, em português do Brasil. Faça três coisas:\n"
+        "1. transcricao: transcreva a fala inteira, com pontuação. Corrija só erros óbvios "
+        "de reconhecimento; não resuma nem invente.\n"
+        "2. frase_forte: a frase mais forte do trecho para usar como gancho, exatamente como "
+        "foi dita (pode limpar 'né', 'tipo' e repetições).\n"
+        "3. resumo: uma linha dizendo quem fala e o que acontece no trecho.\n"
+        'Responda APENAS com JSON: {"transcricao": "...", "frase_forte": "...", "resumo": "..."}'
+    )
+    partes = [{"text": pedido},
+              {"inlineData": {"mimeType": mime, "data": base64.b64encode(audio).decode()}}]
+    return _chamar_json(partes, cfg)
+
+
+def descrever_slides(imagens: list[tuple[bytes, str]], cfg: dict) -> dict:
+    """Devolve {"slides": ["...", ...], "resumo": "..."} de um carrossel."""
+    if os.environ.get("SIMULAR") == "1":
+        return {"slides": [f"[simulação] slide {i + 1}" for i in range(len(imagens))],
+                "resumo": "[simulação] carrossel"}
+    pedido = (
+        "Estas imagens são os slides de um carrossel do podcast Neuróses Acentuadas, na ordem. "
+        "Para cada slide, escreva uma linha dizendo o que ele mostra e transcreva o texto que "
+        "aparece nele. Depois, uma linha de resumo do carrossel inteiro.\n"
+        'Responda APENAS com JSON: {"slides": ["slide 1 ...", "slide 2 ..."], "resumo": "..."}'
+    )
+    partes = [{"text": pedido}]
+    for conteudo, mime in imagens:
+        partes.append({"inlineData": {"mimeType": mime,
+                                      "data": base64.b64encode(conteudo).decode()}})
+    return _chamar_json(partes, cfg)
