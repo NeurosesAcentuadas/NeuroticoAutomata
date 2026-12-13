@@ -30,8 +30,8 @@ catalogo:
   # ID da pasta "Mídias para post" (trecho depois de /folders/ no link da pasta).
   pasta_id: "1BcuzBYBYJBbImVHUioEgMVQ--Myzc3Oz"
   # Só entram arquivos com este marcador no nome (ou pastas de carrossel com ele
-  # no nome da pasta). Deixe "" para cadastrar todos os arquivos.
-  marcador: "🟢"
+  # no nome da pasta).🟢 Deixe "" para cadastrar todos os arquivos.
+  marcador: ""
   # Grade de horários (todo dia). O agente usa a próxima vaga livre.
   horarios: ["08:00", "12:30", "19:30"]
   # Não agenda nada para antes de X horas a partir de agora (tempo para revisar).
